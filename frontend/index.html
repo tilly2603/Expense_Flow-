@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExpenseFlow</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316201d'/%3E%3Cg transform='rotate(-8 16 16)'%3E%3Crect x='4' y='8' width='24' height='16' rx='3.5' fill='%23f4d23c'/%3E%3Ccircle cx='16' cy='16' r='4' fill='none' stroke='%2316201d' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="top">
+    <div class="top-inner">
+        <a class="wordmark" href="/">
+            <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+                <g transform="rotate(-8 16 16)">
+                    <rect x="2" y="7" width="28" height="18" rx="4" fill="#f4d23c"/>
+                    <circle cx="16" cy="16" r="4.6" fill="none" stroke="#16201d" stroke-width="2"/>
+                    <circle cx="7.5" cy="16" r="1.4" fill="#16201d"/>
+                    <circle cx="24.5" cy="16" r="1.4" fill="#16201d"/>
+                </g>
+            </svg>
+            <span>ExpenseFlow</span>
+        </a>
+
+        <nav class="tabs" aria-label="Main">
+            <button class="nav-link active" data-page="dashboard">Overview</button>
+            <button class="nav-link" data-page="submit">New expense</button>
+            <button class="nav-link" data-page="expenses">Register</button>
+            <button class="nav-link" data-page="approvals">
+                Approvals <span class="badge" id="pending-badge" hidden>0</span>
+            </button>
+        </nav>
+
+        <div class="role" role="group" aria-label="Viewing as">
+            <span class="role-label">Viewing as</span>
+            <button class="role-btn" data-role="Employee">Employee</button>
+            <button class="role-btn" data-role="Manager">Manager</button>
+        </div>
+    </div>
+</header>
+
+<main class="wrap">
+
+    <!-- OVERVIEW -->
+    <section id="dashboard-page" class="page active-page">
+
+        <div class="lede">
+            <div class="lede-main">
+            <h1 class="lede-line" id="lede-line">
+                <span id="lede-amount">₹0</span>
+                <span id="lede-text">is waiting on a decision.</span>
+            </h1>
+            <p class="lede-sub" id="lede-sub"></p>
+            <div class="lede-actions">
+                <button class="btn primary" onclick="showPage('submit')">New expense</button>
+                <button class="btn quiet" id="lede-review" onclick="showPage('approvals')" hidden>
+                    Review pending
+                </button>
+            </div>
+            </div>
+            <svg class="lede-art" viewBox="0 0 330 260" aria-hidden="true">
+                <ellipse cx="165" cy="238" rx="120" ry="10" fill="#16201d" opacity=".08"/>
+                <g transform="translate(40 40)">
+                <g class="note n1">
+                    <rect width="250" height="136" rx="12" fill="#1f4d45"/>
+                    <rect x="9" y="9" width="232" height="118" rx="7" fill="none" stroke="#cfe3dc" stroke-width="1.5" opacity=".55"/>
+                    <circle cx="125" cy="68" r="30" fill="none" stroke="#cfe3dc" stroke-width="2" opacity=".8"/>
+                    <circle cx="28" cy="68" r="5" fill="#cfe3dc" opacity=".7"/><circle cx="222" cy="68" r="5" fill="#cfe3dc" opacity=".7"/>
+                </g>
+                <g class="note n2">
+                    <rect width="250" height="136" rx="12" fill="#2c7a57"/>
+                    <rect x="9" y="9" width="232" height="118" rx="7" fill="none" stroke="#d9f0e3" stroke-width="1.5" opacity=".55"/>
+                    <circle cx="125" cy="68" r="30" fill="none" stroke="#d9f0e3" stroke-width="2" opacity=".8"/>
+                    <circle cx="28" cy="68" r="5" fill="#d9f0e3" opacity=".7"/><circle cx="222" cy="68" r="5" fill="#d9f0e3" opacity=".7"/>
+                </g>
+                <g class="note n3">
+                    <rect width="250" height="136" rx="12" fill="#f4d23c"/>
+                    <rect x="9" y="9" width="232" height="118" rx="7" fill="none" stroke="#16201d" stroke-width="1.5" opacity=".55"/>
+                    <circle cx="125" cy="68" r="30" fill="none" stroke="#16201d" stroke-width="2" opacity=".8"/>
+                    <circle cx="28" cy="68" r="5" fill="#16201d" opacity=".7"/><circle cx="222" cy="68" r="5" fill="#16201d" opacity=".7"/><g transform="translate(112 52)" fill="none" stroke="#16201d" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 0H21M3 8H21M8 0H12A7.5 7.5 0 0 1 12 15H8M8 15L21 31"/>
+                    </g>
+                </g>
+                </g>
+            </svg>
+        </div>
+
+        <dl class="figures">
+            <div>
+                <dt>Total value</dt>
+                <dd id="total-amount">₹0</dd>
+            </div>
+            <div>
+                <dt>Expenses</dt>
+                <dd id="total-count">0</dd>
+            </div>
+            <div>
+                <dt>Pending</dt>
+                <dd id="pending-count">0</dd>
+            </div>
+            <div>
+                <dt>Approved</dt>
+                <dd id="approved-count">0</dd>
+            </div>
+            <div>
+                <dt>Rejected</dt>
+                <dd id="rejected-count">0</dd>
+            </div>
+        </dl>
+
+        <div class="split">
+            <section>
+                <h2>Spend by month</h2>
+                <div id="monthly-chart" class="monthly-chart"></div>
+            </section>
+
+            <section>
+                <h2>Spend by category</h2>
+                <div id="category-chart"></div>
+            </section>
+        </div>
+
+        <section class="block">
+            <div class="block-head">
+                <h2>Latest expenses</h2>
+                <button class="link" onclick="showPage('expenses')">Open register</button>
+            </div>
+            <div id="recent-expenses"></div>
+        </section>
+
+    </section>
+
+    <!-- SUBMIT -->
+    <section id="submit-page" class="page">
+        <div class="form-layout">
+
+            <div class="form-aside">
+                <h1>New expense</h1>
+                <p>Enter what you spent and why. Your manager sees it straight away and
+                   decides whether to approve it.</p>
+                <p class="muted">New expenses start as Pending. You can follow the status in the register.</p>
+            </div>
+
+            <form id="expense-form" class="form" novalidate>
+
+                <div class="field">
+                    <label for="employee_name">Your name</label>
+                    <input type="text" id="employee_name" placeholder="e.g. Asha Verma"
+                           required minlength="2" maxlength="100" autocomplete="off">
+                </div>
+
+                <div class="field">
+                    <label for="title">What was it for</label>
+                    <input type="text" id="title" placeholder="e.g. Client lunch"
+                           required minlength="2" maxlength="150" autocomplete="off">
+                </div>
+
+                <div class="row">
+                    <div class="field">
+                        <label for="category">Category</label>
+                        <select id="category" required>
+                            <option value="">Choose one</option>
+                            <option value="Travel">Travel</option>
+                            <option value="Food">Food</option>
+                            <option value="Accommodation">Accommodation</option>
+                            <option value="Equipment">Equipment</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="amount">Amount in ₹</label>
+                        <input type="number" id="amount" placeholder="0.00"
+                               min="0.01" max="1000000" step="0.01" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="expense_date">Date</label>
+                        <input type="date" id="expense_date" required>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="description">Details</label>
+                    <textarea id="description" rows="4"
+                              placeholder="Who it was for, and why it was needed"
+                              required minlength="3" maxlength="500"></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn primary" id="submit-btn">Submit expense</button>
+                    <button type="reset" class="btn quiet">Clear</button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <!-- REGISTER -->
+    <section id="expenses-page" class="page">
+        <div class="page-head">
+            <h1>Register</h1>
+            <p>Every expense that has been submitted.</p>
+        </div>
+
+        <div class="toolbar">
+            <input type="search" id="search-input" placeholder="Search by name, title or category"
+                   aria-label="Search expenses">
+            <select id="status-filter" aria-label="Filter by status">
+                <option value="All">All statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+            </select>
+        </div>
+
+        <div id="expense-table"></div>
+    </section>
+
+    <!-- APPROVALS -->
+    <section id="approvals-page" class="page">
+        <div class="page-head">
+            <h1>Approvals</h1>
+            <p id="approvals-note">Expenses waiting for a decision. Each one can be decided once.</p>
+        </div>
+
+        <div id="approval-table"></div>
+    </section>
+
+</main>
+
+<footer class="foot">
+    <span>ExpenseFlow prototype. All records are fictional.</span>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="/static/script.js"></script>
+</body>
+</html>

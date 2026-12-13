@@ -105,7 +105,13 @@ def require_manager(user: models.User = Depends(get_current_user)):
             detail="Only managers can approve or reject expenses"
         )
     return user
-
+def require_employee(user: models.User = Depends(get_current_user)):
+    if user.role == "Manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Managers review expenses; they cannot submit them"
+        )
+    return user
 
 # ---------- Routes ----------
 

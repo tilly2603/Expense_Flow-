@@ -92,7 +92,7 @@
 
         <nav class="tabs" aria-label="Main">
             <button class="nav-link active" data-page="dashboard">Overview</button>
-            <button class="nav-link" data-page="submit">New expense</button>
+            <button class="nav-link" data-page="submit" id="nav-submit">New expense</button>
             <button class="nav-link" data-page="expenses">Register</button>
             <button class="nav-link" data-page="approvals" id="nav-approvals">
                 Approvals <span class="badge" id="pending-badge" hidden>0</span>
@@ -120,7 +120,7 @@
             </h1>
             <p class="lede-sub" id="lede-sub"></p>
             <div class="lede-actions">
-                <button class="btn primary" onclick="showPage('submit')">New expense</button>
+                <button class="btn primary" id="lede-new" onclick="showPage('submit')">New expense</button>
                 <button class="btn quiet" id="lede-review" onclick="showPage('approvals')" hidden>
                     Review pending
                 </button>

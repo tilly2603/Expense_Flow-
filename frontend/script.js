@@ -196,10 +196,10 @@ function renderLede() {
     if (pending.length === 0) {
         amountEl.hidden = true;
         textEl.textContent = allExpenses.length === 0
-            ? (currentRole === "Manager" ? "No expenses yet." : "You have no expenses yet.")
+            ? (currentRole === "Manager" ? "No expenses to review yet." : "You have no expenses yet.")
             : "Nothing is waiting on a decision.";
         subEl.textContent = allExpenses.length === 0
-            ? "Add the first expense to start the register."
+            ? (currentRole === "Manager" ? "Employees' submissions will appear here." : "Add the first expense to start the register.")
             : "Every submitted expense has been approved or rejected.";
         review.hidden = true;
         return;
@@ -218,7 +218,8 @@ function renderLede() {
         `${pending.length} ${pending.length === 1 ? "expense" : "expenses"} pending. ` +
         `The oldest is from ${formatDate(oldest.expense_date)}.`;
 
-    review.hidden = false;
+    // Only managers have an Approvals page to go to
+    review.hidden = currentRole !== "Manager";
 }
 
 function renderMonthlyChart() {
@@ -333,7 +334,7 @@ function renderDashboard() {
     if (recent.length === 0) {
         container.innerHTML = emptyState(
             "No expenses yet",
-            "Use New expense to add the first one."
+            currentRole === "Manager" ? "Employees' submissions will appear here." : "Use New expense to add the first one."
         );
         return;
     }
@@ -566,6 +567,10 @@ function showPage(pageName) {
     const selectedPage = document.getElementById(pageName + "-page");
     if (!selectedPage) return;
 
+    // Employees have no Approvals page
+    if (pageName === "approvals" && currentRole !== "Manager") return;
+    if (pageName === "submit" && currentRole === "Manager") return;
+
     document.querySelectorAll(".page").forEach(page => {
         page.classList.remove("active-page");
     });
@@ -623,8 +628,10 @@ function showApp(user) {
     document.getElementById("account-role").textContent = user.role;
     document.getElementById("submit-as").textContent = user.full_name;
 
-    // Only managers have an Approvals page
+    // Only managers have an Approvals page; only employees submit expenses
     document.getElementById("nav-approvals").hidden = !isManager;
+    document.getElementById("nav-submit").hidden = isManager;
+    document.getElementById("lede-new").hidden = isManager;
 
     document.getElementById("register-note").textContent = isManager
         ? "Every expense that has been submitted."

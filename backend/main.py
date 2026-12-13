@@ -62,7 +62,7 @@ def visible_expenses(db: Session, user: models.User):
 def create_expense(
     expense: schemas.ExpenseCreate,
     db: Session = Depends(get_db),
-    user: models.User = Depends(auth.get_current_user)
+    user: models.User = Depends(auth.require_employee)
 ):
 
     new_expense = models.Expense(

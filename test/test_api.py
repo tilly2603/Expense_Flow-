@@ -229,7 +229,11 @@ def test_invalid_input_rejected(bad):
     assert submit(asha, **bad).status_code == 422
     assert asha.get("/expenses/").json() == []
 
-
+def test_manager_cannot_submit_expenses():
+    manager = login("manager")
+    r = submit(manager)
+    assert r.status_code == 403
+    assert manager.get("/expenses/").json() == []
 # ---------- Who can see what ----------
 
 def test_employee_sees_only_own_expenses():

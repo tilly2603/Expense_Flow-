@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, declarative_base
 from pathlib import Path
 
@@ -30,3 +30,20 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+# Add columns that older copies of expenses.db do not have yet
+def migrate():
+    inspector = inspect(engine)
+
+    if "expenses" not in inspector.get_table_names():
+        return
+
+    columns = [c["name"] for c in inspector.get_columns("expenses")]
+
+    if "owner_id" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text(
+                "ALTER TABLE expenses ADD COLUMN owner_id INTEGER "
+                "REFERENCES users(id)"
+            ))

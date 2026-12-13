@@ -1,9 +1,9 @@
 const API_URL = "";
 let allExpenses = [];
 
-// Current demo role (Employee or Manager), remembered in the browser
+// The signed-in account. The server decides who this is and what it may see.
+let currentUser = null;
 let currentRole = "Employee";
-try { currentRole = localStorage.getItem("role") || "Employee"; } catch {}
 
 // ---------- Helpers ----------
 
@@ -97,7 +97,6 @@ async function apiRequest(endpoint, options = {}) {
         ...options,
         headers: {
             "Content-Type": "application/json",
-            "X-Role": currentRole,
             ...options.headers
         }
     });
@@ -108,6 +107,13 @@ async function apiRequest(endpoint, options = {}) {
         data = await response.json();
     } catch {
         data = null;
+    }
+
+    // The session ended (or never started): go back to the sign-in screen
+    if (response.status === 401 && !options.noRedirect) {
+        if (currentUser) showToast("Your session has ended. Please sign in again.", "error");
+        showLogin();
+        throw new Error("Please sign in");
     }
 
     if (!response.ok) {
@@ -190,7 +196,7 @@ function renderLede() {
     if (pending.length === 0) {
         amountEl.hidden = true;
         textEl.textContent = allExpenses.length === 0
-            ? "No expenses yet."
+            ? (currentRole === "Manager" ? "No expenses yet." : "You have no expenses yet.")
             : "Nothing is waiting on a decision.";
         subEl.textContent = allExpenses.length === 0
             ? "Add the first expense to start the register."
@@ -200,7 +206,9 @@ function renderLede() {
     }
 
     amountEl.hidden = false;
-    textEl.textContent = "is waiting on a decision.";
+    textEl.textContent = currentRole === "Manager"
+        ? "is waiting on a decision."
+        : "of yours is waiting on a decision.";
     countUp(amountEl, amount, formatRupees);
 
     const oldest = [...pending].sort((a, b) =>
@@ -384,7 +392,9 @@ function renderExpenseTable() {
 
     if (filtered.length === 0) {
         container.innerHTML = allExpenses.length === 0
-            ? emptyState("The register is empty", "Submitted expenses will be listed here.")
+            ? emptyState(
+                currentRole === "Manager" ? "The register is empty" : "You have not submitted anything",
+                currentRole === "Manager" ? "Submitted expenses will be listed here." : "Use New expense to add your first one.")
             : emptyState("No matches", "Try a different search or choose All statuses.");
         return;
     }
@@ -434,9 +444,7 @@ function renderApprovalTable() {
     badge.textContent = pendingExpenses.length;
     badge.hidden = pendingExpenses.length === 0;
 
-    note.textContent = currentRole === "Manager"
-        ? "Expenses waiting for a decision. Each one can be decided once."
-        : "Only managers can approve or reject. Switch to Manager at the top right to review.";
+    note.textContent = "Expenses waiting for a decision. Each one can be decided once.";
 
     if (pendingExpenses.length === 0) {
         container.innerHTML = emptyState(
@@ -469,12 +477,10 @@ function renderApprovalTable() {
                             <td>${escapeHTML(formatDate(expense.expense_date))}</td>
                             <td class="num">${formatCurrency(expense.amount)}</td>
                             <td style="padding-left:16px">
-                                ${currentRole !== "Manager"
-                                    ? '<span class="view-only">Managers only</span>'
-                                    : `<button class="action-btn approve-btn"
+                                <button class="action-btn approve-btn"
                                            onclick="updateStatus(${expense.id}, 'Approved')">Approve</button>
                                        <button class="action-btn reject-btn"
-                                           onclick="updateStatus(${expense.id}, 'Rejected')">Reject</button>`}
+                                           onclick="updateStatus(${expense.id}, 'Rejected')">Reject</button>
                             </td>
                         </tr>
                     `).join("")}
@@ -498,7 +504,6 @@ document.getElementById("expense-form")
         const button = document.getElementById("submit-btn");
 
         const expense = {
-            employee_name: document.getElementById("employee_name").value.trim(),
             title: document.getElementById("title").value.trim(),
             category: document.getElementById("category").value,
             amount: Number(document.getElementById("amount").value),
@@ -594,34 +599,154 @@ document.getElementById("search-input")
 document.getElementById("status-filter")
     .addEventListener("change", renderExpenseTable);
 
-// Role switch
-function applyRole() {
-    document.querySelectorAll(".role-btn").forEach(btn => {
-        const on = btn.dataset.role === currentRole;
-        btn.classList.toggle("on", on);
-        btn.setAttribute("aria-pressed", on);
-    });
+// ---------- Sign in and out ----------
+
+function showLogin() {
+    currentUser = null;
+    allExpenses = [];
+
+    document.getElementById("app").hidden = true;
+    document.getElementById("login-view").hidden = false;
+    document.getElementById("login-password").value = "";
+    document.title = "Sign in | ExpenseFlow";
 }
 
-document.querySelectorAll(".role-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-        currentRole = btn.dataset.role;
-        try { localStorage.setItem("role", currentRole); } catch {}
-        applyRole();
-        renderApprovalTable();
-        showToast("Viewing as " + currentRole + ".");
-    });
+function showApp(user) {
+    currentUser = user;
+    currentRole = user.role;
+    const isManager = user.role === "Manager";
+
+    document.getElementById("login-view").hidden = true;
+    document.getElementById("app").hidden = false;
+
+    document.getElementById("account-name").textContent = user.full_name;
+    document.getElementById("account-role").textContent = user.role;
+    document.getElementById("submit-as").textContent = user.full_name;
+
+    // Only managers have an Approvals page
+    document.getElementById("nav-approvals").hidden = !isManager;
+
+    document.getElementById("register-note").textContent = isManager
+        ? "Every expense that has been submitted."
+        : "The expenses you have submitted.";
+
+    ["recent-expenses", "expense-table", "approval-table"].forEach(showSkeleton);
+
+    showPage("dashboard");
+    refreshData();
+}
+
+// Sign in and create-account share one form
+let loginMode = "login";
+
+function setLoginMode(mode) {
+    loginMode = mode;
+    const registering = mode === "register";
+
+    document.getElementById("login-heading").textContent =
+        registering ? "Create account" : "Sign in";
+    document.getElementById("login-lede").textContent = registering
+        ? "Accounts are for employees. Once you are in, you can submit expenses and follow their status."
+        : "Employees submit expenses and follow their status. Managers review everything that is waiting.";
+
+    document.getElementById("register-name-field").hidden = !registering;
+    document.getElementById("password-hint").hidden = !registering;
+    document.getElementById("demo-accounts").hidden = registering;
+    document.getElementById("login-btn").textContent =
+        registering ? "Create account" : "Sign in";
+    document.getElementById("switch-text").textContent =
+        registering ? "Already have an account?" : "New here?";
+    document.getElementById("switch-mode").textContent =
+        registering ? "Sign in" : "Create an account";
+    document.getElementById("login-password").autocomplete =
+        registering ? "new-password" : "current-password";
+    document.getElementById("login-error").hidden = true;
+}
+
+document.getElementById("switch-mode").addEventListener("click", () => {
+    setLoginMode(loginMode === "login" ? "register" : "login");
+});
+
+document.getElementById("login-form").addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const registering = loginMode === "register";
+    const button = document.getElementById("login-btn");
+    const error = document.getElementById("login-error");
+    const username = document.getElementById("login-username").value.trim();
+    const password = document.getElementById("login-password").value;
+    const fullName = document.getElementById("register-name").value.trim();
+
+    const fail = message => {
+        error.textContent = message;
+        error.hidden = false;
+    };
+
+    error.hidden = true;
+
+    if (!username || !password) {
+        return fail("Enter your username and password.");
+    }
+
+    if (registering) {
+        if (fullName.length < 2) return fail("Enter your full name.");
+        if (!/^[A-Za-z0-9_.]{3,30}$/.test(username)) {
+            return fail("Username: 3 to 30 letters, numbers, dots or underscores.");
+        }
+        if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+            return fail("Password needs 8 or more characters, with a letter and a number.");
+        }
+    }
+
+    button.disabled = true;
+    button.textContent = registering ? "Creating account" : "Signing in";
+
+    try {
+        const user = await apiRequest(registering ? "/auth/register" : "/auth/login", {
+            method: "POST",
+            body: JSON.stringify(registering
+                ? { full_name: fullName, username, password }
+                : { username, password }),
+            noRedirect: true
+        });
+
+        document.getElementById("login-form").reset();
+        setLoginMode("login");
+        showApp(user);
+
+        if (registering) showToast("Account created. Welcome, " + user.full_name + ".", "success");
+
+    } catch (err) {
+        fail(err.message);
+        document.getElementById("login-password").value = "";
+        document.getElementById("login-password").focus();
+
+    } finally {
+        button.disabled = false;
+        button.textContent = loginMode === "register" ? "Create account" : "Sign in";
+    }
+});
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+    try {
+        await apiRequest("/auth/logout", { method: "POST", noRedirect: true });
+    } catch {}
+
+    currentUser = null;
+    showLogin();
 });
 
 // ---------- Start ----------
 
 document.addEventListener("DOMContentLoaded", async () => {
-    applyRole();
-
     document.getElementById("expense_date").value =
         new Date().toLocaleDateString("en-CA");
 
-    ["recent-expenses", "expense-table", "approval-table"].forEach(showSkeleton);
-
-    await refreshData();
+    // Already signed in (the cookie is still valid)?
+    try {
+        const user = await apiRequest("/auth/me", { noRedirect: true });
+        showApp(user);
+    } catch {
+        showLogin();
+    }
 });

@@ -1,67 +1,73 @@
-from fastapi.staticfiles import StaticFiles
+from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, Header
-from fastapi.middleware.cors import CORSMiddleware
+
+from fastapi import FastAPI, Depends, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from sqlalchemy.orm import Session
 
+import auth
 import models
 import schemas
 
-from database import engine, get_db
+from database import engine, get_db, SessionLocal, migrate
 
 
-# Create database tables
-models.Base.metadata.create_all(bind=engine)
+# Create tables and demo accounts when the server starts
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    models.Base.metadata.create_all(bind=engine)
+    migrate()
+
+    with SessionLocal() as db:
+        auth.ensure_demo_users(db)
+        auth.link_existing_expenses(db)
+
+    yield
 
 
-# Initialize FastAPI
+# Initialize FastAPI. The frontend is served by this same app, so browsers
+# only ever talk to one origin and no CORS settings are needed.
 app = FastAPI(
     title="ExpenseFlow API",
     description="Expense Management System",
-    version="1.0.0"
+    version="2.0.0",
+    lifespan=lifespan
 )
 
+app.include_router(auth.router)
 
-# Allow frontend to communicate with backend
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-# Home endpoint
-from fastapi.responses import FileResponse
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+
 
 @app.get("/")
 def home():
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
-# Simple role check (demo): the frontend sends the chosen role in X-Role.
-# Only a Manager may approve or reject expenses.
-def require_manager(x_role: str = Header(default="Employee")):
-    if x_role != "Manager":
-        raise HTTPException(
-            status_code=403,
-            detail="Only managers can approve or reject expenses"
-        )
+# Managers see every expense. Employees see only the ones they submitted.
+def visible_expenses(db: Session, user: models.User):
+    query = db.query(models.Expense)
+
+    if user.role == "Manager":
+        return query
+
+    return query.filter(models.Expense.owner_id == user.id)
 
 
-# Submit a new expense
+# Submit a new expense (always under the logged-in person's name)
 @app.post("/expenses/", response_model=schemas.ExpenseResponse)
 def create_expense(
     expense: schemas.ExpenseCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: models.User = Depends(auth.get_current_user)
 ):
 
     new_expense = models.Expense(
-        employee_name=expense.employee_name,
+        owner_id=user.id,
+        employee_name=user.full_name,
         title=expense.title,
         category=expense.category,
         amount=expense.amount,
@@ -76,27 +82,30 @@ def create_expense(
     return new_expense
 
 
-# Get all expenses
+# Get the expenses the logged-in person is allowed to see
 @app.get("/expenses/", response_model=list[schemas.ExpenseResponse])
-def get_expenses(db: Session = Depends(get_db)):
+def get_expenses(
+    db: Session = Depends(get_db),
+    user: models.User = Depends(auth.get_current_user)
+):
 
-    expenses = (
-        db.query(models.Expense)
+    return (
+        visible_expenses(db, user)
         .order_by(models.Expense.id.desc())
         .all()
     )
-
-    return expenses
 
 
 # Get one expense by ID
 @app.get("/expenses/{expense_id}", response_model=schemas.ExpenseResponse)
 def get_expense(
     expense_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: models.User = Depends(auth.get_current_user)
 ):
 
-    expense = db.query(models.Expense).filter(
+    # Someone else's expense looks the same as one that does not exist
+    expense = visible_expenses(db, user).filter(
         models.Expense.id == expense_id
     ).first()
 
@@ -109,14 +118,14 @@ def get_expense(
     return expense
 
 
-# Approve or reject an expense
+# Approve or reject an expense (managers only)
 @app.patch("/expenses/{expense_id}/status",
            response_model=schemas.ExpenseResponse)
 def update_expense_status(
     expense_id: int,
     update: schemas.StatusUpdate,
     db: Session = Depends(get_db),
-    _: None = Depends(require_manager)
+    manager: models.User = Depends(auth.require_manager)
 ):
 
     expense = db.query(models.Expense).filter(
@@ -143,43 +152,25 @@ def update_expense_status(
     return expense
 
 
-# Dashboard summary
+# Dashboard summary for the expenses the person can see
 @app.get("/summary")
-def get_summary(db: Session = Depends(get_db)):
+def get_summary(
+    db: Session = Depends(get_db),
+    user: models.User = Depends(auth.get_current_user)
+):
 
-    expenses = db.query(models.Expense).all()
-
-    total = len(expenses)
-
-    pending = sum(
-        1 for expense in expenses
-        if expense.status == "Pending"
-    )
-
-    approved = sum(
-        1 for expense in expenses
-        if expense.status == "Approved"
-    )
-
-    rejected = sum(
-        1 for expense in expenses
-        if expense.status == "Rejected"
-    )
-
-    total_amount = sum(
-        expense.amount for expense in expenses
-    )
+    expenses = visible_expenses(db, user).all()
 
     return {
-        "total_expenses": total,
-        "total_amount": total_amount,
-        "pending": pending,
-        "approved": approved,
-        "rejected": rejected
+        "total_expenses": len(expenses),
+        "total_amount": sum(e.amount for e in expenses),
+        "pending": sum(1 for e in expenses if e.status == "Pending"),
+        "approved": sum(1 for e in expenses if e.status == "Approved"),
+        "rejected": sum(1 for e in expenses if e.status == "Rejected")
     }
-# Serve frontend files
-FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
+
+# Serve frontend files
 app.mount(
     "/static",
     StaticFiles(directory=FRONTEND_DIR),
